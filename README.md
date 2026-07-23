@@ -1,8 +1,14 @@
 # tsikay_native
 
-Plugin Flutter portant **tout le code natif** de l'app Tsikay (info_route_mayotte) :
-détection de conduite (connexion Bluetooth voiture), notification locale native,
-et service **Android Auto**. iOS viendra plus tard (structure déjà en place).
+Plugin Flutter portant la **détection de conduite** de l'app Tsikay
+(info_route_mayotte) : détection de la connexion **Bluetooth voiture** →
+**notification locale native** contextuelle (incidents à proximité / commune).
+iOS viendra plus tard (structure déjà en place).
+
+> ⚠️ L'**Android Auto** n'est PAS dans ce plugin : il vit dans l'app
+> (`android/.../androidauto/`, branche `develop`), c'est l'implémentation
+> officielle et riche (écrans, report vocal, TTS). Le plugin ne porte QUE la
+> détection Bluetooth + la notif de rappel conduite.
 
 Le but : que ce code natif vive **hors** du projet FlutterFlow, pour qu'il ne soit
 plus jamais écrasé par une régénération/un build cloud, et qu'il parte

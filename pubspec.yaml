@@ -1,6 +1,6 @@
 name: tsikay_native
-description: "Code natif Tsikay : détection conduite (Bluetooth) + Android Auto."
-version: 0.0.1
+description: "Code natif Tsikay : détection de conduite (Bluetooth voiture) + notification locale."
+version: 0.0.2
 homepage:
 
 environment:

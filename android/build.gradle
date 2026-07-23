@@ -52,21 +52,17 @@ android {
     }
 
     dependencies {
-        // -- Android Auto (Car App Library) --
-        implementation "androidx.car.app:app:1.7.0"
-        implementation "androidx.car.app:app-projected:1.7.0"
         // -- WorkManager (worker de notification en background) --
         implementation "androidx.work:work-runtime-ktx:2.10.1"
         // -- Localisation (FusedLocationProviderClient) --
         implementation "com.google.android.gms:play-services-location:21.3.0"
         // -- Firestore (incidents) : utilise le Firebase deja initialise par l'app --
         implementation "com.google.firebase:firebase-firestore-ktx:25.1.1"
-        // -- Coroutines (.await(), lifecycleScope) --
+        // -- Coroutines (.await() sur les Task Play Services) --
         implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
         implementation "org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0"
-        // -- AndroidX core (NotificationCompat, IntentCompat, ContextCompat) + lifecycle --
+        // -- AndroidX core (NotificationCompat, IntentCompat, ContextCompat) --
         implementation "androidx.core:core-ktx:1.13.1"
-        implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.8.7"
 
         testImplementation("org.jetbrains.kotlin:kotlin-test")
         testImplementation("org.mockito:mockito-core:5.0.0")
