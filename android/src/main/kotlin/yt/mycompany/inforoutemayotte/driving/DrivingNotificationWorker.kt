@@ -248,10 +248,14 @@ class DrivingNotificationWorker(
     }
 
     private fun resolveSmallIcon(): Int {
-        val custom = applicationContext.resources.getIdentifier(
-            "ic_stat_driving", "drawable", applicationContext.packageName
+        // Réutilise l'icône de notification de l'app (celle des push OneSignal)
+        // pour un rendu cohérent. Fournie par l'app en toutes densités.
+        val onesignal = applicationContext.resources.getIdentifier(
+            "ic_stat_onesignal_default", "drawable", applicationContext.packageName
         )
-        return if (custom != 0) custom else applicationContext.applicationInfo.icon
+        // Fallback très défensif (ne devrait jamais servir tant que OneSignal
+        // est intégré) : icône de l'app.
+        return if (onesignal != 0) onesignal else applicationContext.applicationInfo.icon
     }
 
     /** Requis pour setExpedited() sous API < 31 (exécution en foreground service). */
