@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="yt.mycompany.tsikay_native">
+
+    <!-- Détection Bluetooth voiture (rappel conduite). Ces permissions et ce
+         receiver manquent au manifest cloud de l'app ; le plugin les apporte
+         par merge automatique, donc plus jamais de resync manuelle.
+         Le <service> Android Auto reste déclaré côté app (le cloud le porte
+         déjà) ; le plugin ne fait que fournir la classe + la ressource
+         automotive_app_desc / l'icône. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+
+    <application>
+        <!-- ACL_CONNECTED est un broadcast protégé (système), exempté des
+             restrictions d'implicit broadcast Android 8+ : reçu app tuée.
+             Nom complet obligatoire dans un manifest de librairie. -->
+        <receiver
+            android:name="yt.mycompany.inforoutemayotte.driving.BluetoothCarReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED"/>
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
