@@ -22,6 +22,7 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -72,22 +73,28 @@ class DrivingNotificationWorker(
             }
         }
 
-        val content = withTimeoutOrNull(CONTENT_TIMEOUT_MS) {
-            try {
-                buildContent(prefs)
-            } catch (e: Exception) {
-                Log.w(TAG, "buildContent échoué, fallback générique : $e")
-                prefs.bufferEvent(
-                    "driving_notif_degraded",
-                    mapOf("reason" to "exception", "mode" to mode),
-                )
-                DrivingContentBuilder.generic()
-            }
-        } ?: run {
-            Log.w(TAG, "buildContent timeout, fallback générique")
+        // Le try doit englober withTimeoutOrNull, pas l'inverse :
+        // TimeoutCancellationException hérite de CancellationException donc de
+        // Exception. Un catch(Exception) à l'intérieur attraperait le timeout et
+        // le rapporterait comme "exception", en plus de bufferiser deux events.
+        val content = try {
+            withTimeoutOrNull(CONTENT_TIMEOUT_MS) { buildContent(prefs) }
+                ?: run {
+                    Log.w(TAG, "buildContent timeout, fallback générique")
+                    prefs.bufferEvent(
+                        "driving_notif_degraded",
+                        mapOf("reason" to "timeout", "mode" to mode),
+                    )
+                    DrivingContentBuilder.generic()
+                }
+        } catch (e: CancellationException) {
+            // Worker arrêté par WorkManager : ne pas notifier, ne pas bufferiser.
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "buildContent échoué, fallback générique : $e")
             prefs.bufferEvent(
                 "driving_notif_degraded",
-                mapOf("reason" to "timeout", "mode" to mode),
+                mapOf("reason" to "exception", "mode" to mode),
             )
             DrivingContentBuilder.generic()
         }
@@ -96,7 +103,15 @@ class DrivingNotificationWorker(
         prefs.recordNotified(System.currentTimeMillis())
         prefs.bufferEvent(
             "driving_notif_sent",
-            mapOf("mode" to mode, "content" to content.type, "count" to content.count.toString())
+            mapOf(
+                "mode" to mode,
+                "content" to content.type,
+                "count" to content.count.toString(),
+                // Corrobore l'état d'auth : user_commune n'est écrit que pour un
+                // utilisateur connecté. content="logged_out" AVEC commune_known=true
+                // signale une lecture d'auth ratée au démarrage à froid.
+                "commune_known" to (prefs.userCommune() != null).toString(),
+            )
         )
         Log.d(TAG, "Notification envoyée : type=${content.type} count=${content.count}")
         return Result.success()
@@ -120,24 +135,17 @@ class DrivingNotificationWorker(
             )
         }
 
-        // localChecked : a-t-on réellement pu vérifier la zone de l'utilisateur ?
-        // Conditionne le choix entre « rien près de vous » et le message neutre.
-        var localChecked = false
-
         // 1. Proximité (10 km)
-        if (hasBackgroundLocation()) {
-            val location = getFreshLocation()
-            if (location != null) {
-                localChecked = true
-                val nearby = reports.filter { r ->
-                    r.lat != null && r.lng != null &&
-                            IncidentRepository.haversineKm(
-                                location.latitude, location.longitude, r.lat, r.lng
-                            ) <= IncidentRepository.NEARBY_RADIUS_KM
-                }
-                if (nearby.isNotEmpty()) {
-                    return incidentContent(db, nearby, LocalScope.NEARBY)
-                }
+        val location = if (hasBackgroundLocation()) getFreshLocation() else null
+        if (location != null) {
+            val nearby = reports.filter { r ->
+                r.lat != null && r.lng != null &&
+                        IncidentRepository.haversineKm(
+                            location.latitude, location.longitude, r.lat, r.lng
+                        ) <= IncidentRepository.NEARBY_RADIUS_KM
+            }
+            if (nearby.isNotEmpty()) {
+                return incidentContent(db, nearby, LocalScope.NEARBY)
             }
         }
 
@@ -145,7 +153,6 @@ class DrivingNotificationWorker(
         //    rien donné : c'est ce que l'ancien retour anticipé empêchait.
         val commune = prefs.userCommune()
         if (commune != null) {
-            localChecked = true
             val villages = IncidentRepository.fetchVillages(db)
             val target = IncidentRepository.normalize(commune)
             val inCommune = reports.filter { r ->
@@ -158,8 +165,12 @@ class DrivingNotificationWorker(
         }
 
         // 3-4. Total, ou générique s'il n'y a rien du tout.
+        // localChecked : on a eu un fix GPS OU on connaissait la commune. Sinon on
+        // n'a rien pu vérifier et on n'affirmera rien sur la proximité.
         return DrivingContentBuilder.fallback(
-            loggedIn = true, localChecked = localChecked, total = total,
+            loggedIn = true,
+            localChecked = location != null || commune != null,
+            total = total,
         )
     }
 
@@ -210,6 +221,8 @@ class DrivingNotificationWorker(
                     ).await()
                 } ?: last // fix impossible → dernière position connue, même vieille
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Localisation indisponible : $e")
             null
