@@ -58,6 +58,9 @@ android {
         implementation "com.google.android.gms:play-services-location:21.3.0"
         // -- Firestore (incidents) : utilise le Firebase deja initialise par l'app --
         implementation "com.google.firebase:firebase-firestore-ktx:25.1.1"
+        // -- Auth : le worker doit savoir si l'utilisateur est connecte pour choisir
+        //    le contenu. L'app embarque deja cette dependance -> 0 poids ajoute. --
+        implementation "com.google.firebase:firebase-auth-ktx:23.1.0"
         // -- Coroutines (.await() sur les Task Play Services) --
         implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
         implementation "org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0"
