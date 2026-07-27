@@ -20,6 +20,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
@@ -44,22 +45,6 @@ class DrivingNotificationWorker(
         private const val CONTENT_TIMEOUT_MS = 25_000L
         private const val LOCATION_TIMEOUT_MS = 8_000L
         private const val LAST_LOCATION_MAX_AGE_MS = 10 * 60 * 1000L // 10 min
-    }
-
-    private data class NotifContent(
-        val title: String,
-        val body: String,
-        val type: String, // nearby | commune | generic
-        val count: Int,
-    ) {
-        companion object {
-            fun generic() = NotifContent(
-                title = "Tsikay — Info route",
-                body = "✅ Aucun incident signalé sur les routes autour de vous. Bonne route !",
-                type = "generic",
-                count = 0,
-            )
-        }
     }
 
     override suspend fun doWork(): Result {
@@ -92,9 +77,20 @@ class DrivingNotificationWorker(
                 buildContent(prefs)
             } catch (e: Exception) {
                 Log.w(TAG, "buildContent échoué, fallback générique : $e")
-                NotifContent.generic()
+                prefs.bufferEvent(
+                    "driving_notif_degraded",
+                    mapOf("reason" to "exception", "mode" to mode),
+                )
+                DrivingContentBuilder.generic()
             }
-        } ?: NotifContent.generic()
+        } ?: run {
+            Log.w(TAG, "buildContent timeout, fallback générique")
+            prefs.bufferEvent(
+                "driving_notif_degraded",
+                mapOf("reason" to "timeout", "mode" to mode),
+            )
+            DrivingContentBuilder.generic()
+        }
 
         postNotification(content)
         prefs.recordNotified(System.currentTimeMillis())
@@ -110,53 +106,76 @@ class DrivingNotificationWorker(
 
     private suspend fun buildContent(prefs: DrivingPrefs): NotifContent {
         val db = FirebaseFirestore.getInstance()
+        val loggedIn = FirebaseAuth.getInstance().currentUser != null
 
+        // Un seul fetch, réutilisé pour nearby / commune / total.
+        val reports = IncidentRepository.fetchActiveReports(db)
+        val total = reports.size
+
+        // Déconnecté : on ne cherche même pas la localisation, le but est de
+        // ramener l'utilisateur dans l'app avec le volume global.
+        if (!loggedIn) {
+            return DrivingContentBuilder.fallback(
+                loggedIn = false, localChecked = false, total = total,
+            )
+        }
+
+        // localChecked : a-t-on réellement pu vérifier la zone de l'utilisateur ?
+        // Conditionne le choix entre « rien près de vous » et le message neutre.
+        var localChecked = false
+
+        // 1. Proximité (10 km)
         if (hasBackgroundLocation()) {
             val location = getFreshLocation()
             if (location != null) {
-                val reports = IncidentRepository.fetchActiveReports(db)
+                localChecked = true
                 val nearby = reports.filter { r ->
                     r.lat != null && r.lng != null &&
                             IncidentRepository.haversineKm(
                                 location.latitude, location.longitude, r.lat, r.lng
                             ) <= IncidentRepository.NEARBY_RADIUS_KM
                 }
-                if (nearby.isEmpty()) return NotifContent.generic()
-                return incidentContent(db, nearby, "nearby", "près de vous")
+                if (nearby.isNotEmpty()) {
+                    return incidentContent(db, nearby, LocalScope.NEARBY)
+                }
             }
         }
 
+        // 2. Commune. Atteint même quand la localisation a fonctionné mais n'a
+        //    rien donné : c'est ce que l'ancien retour anticipé empêchait.
         val commune = prefs.userCommune()
         if (commune != null) {
-            val reports = IncidentRepository.fetchActiveReports(db)
+            localChecked = true
             val villages = IncidentRepository.fetchVillages(db)
             val target = IncidentRepository.normalize(commune)
             val inCommune = reports.filter { r ->
                 val c = IncidentRepository.resolveCommune(r, villages) ?: return@filter false
                 IncidentRepository.normalize(c) == target
             }
-            if (inCommune.isEmpty()) return NotifContent.generic()
-            return incidentContent(db, inCommune, "commune", "dans votre commune")
+            if (inCommune.isNotEmpty()) {
+                return incidentContent(db, inCommune, LocalScope.COMMUNE)
+            }
         }
 
-        return NotifContent.generic()
+        // 3-4. Total, ou générique s'il n'y a rien du tout.
+        return DrivingContentBuilder.fallback(
+            loggedIn = true, localChecked = localChecked, total = total,
+        )
     }
 
     private suspend fun incidentContent(
         db: FirebaseFirestore,
         reports: List<ActiveReport>,
-        type: String,
-        where: String,
+        scope: LocalScope,
     ): NotifContent {
-        val newest = reports.maxByOrNull { it.timePosted } ?: return NotifContent.generic()
-        val libele = IncidentRepository.resolveLibele(db, newest.libeleRefPath)
-        val n = reports.size
-        val place = newest.villageString.ifBlank { "Mayotte" }
-
-        val title = if (n == 1) "⚠️ 1 incident $where" else "⚠️ $n incidents $where"
-        val detail = if (n > 1) " et ${n - 1} autre${if (n > 2) "s" else ""}" else ""
-        val body = "$libele à $place$detail. Ouvrez Tsikay avant de partir."
-        return NotifContent(title, body, type, n)
+        val newest = reports.maxByOrNull { it.timePosted }
+            ?: return DrivingContentBuilder.generic()
+        return DrivingContentBuilder.localIncident(
+            count = reports.size,
+            scope = scope,
+            libele = IncidentRepository.resolveLibele(db, newest.libeleRefPath),
+            place = newest.villageString,
+        )
     }
 
     // ── Localisation ───────────────────────────────────────────────────────
