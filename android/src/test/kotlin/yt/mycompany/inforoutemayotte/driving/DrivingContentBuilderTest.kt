@@ -1,0 +1,97 @@
+package yt.mycompany.inforoutemayotte.driving
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+internal class DrivingContentBuilderTest {
+
+    // ── Repli : aucun incident ────────────────────────────────────────────
+    @Test
+    fun `aucun incident renvoie generic`() {
+        val c = DrivingContentBuilder.fallback(loggedIn = true, localChecked = true, total = 0)
+        assertEquals("generic", c.type)
+        assertEquals(0, c.count)
+    }
+
+    @Test
+    fun `aucun incident et deconnecte renvoie aussi generic`() {
+        val c = DrivingContentBuilder.fallback(loggedIn = false, localChecked = false, total = 0)
+        assertEquals("generic", c.type)
+    }
+
+    // ── Repli : deconnecte ────────────────────────────────────────────────
+    @Test
+    fun `deconnecte avec incidents renvoie logged_out`() {
+        val c = DrivingContentBuilder.fallback(loggedIn = false, localChecked = false, total = 3)
+        assertEquals("logged_out", c.type)
+        assertEquals(3, c.count)
+        assertEquals("🚦 3 signalements en cours à Mayotte", c.title)
+        assertEquals("Ouvrez Tsikay pour voir ce qui se passe sur votre route.", c.body)
+    }
+
+    @Test
+    fun `deconnecte avec un seul incident utilise le singulier`() {
+        val c = DrivingContentBuilder.fallback(loggedIn = false, localChecked = false, total = 1)
+        assertEquals("🚦 1 signalement en cours à Mayotte", c.title)
+    }
+
+    // ── Repli : connecte, verification locale faite ───────────────────────
+    @Test
+    fun `connecte avec verification locale renvoie no_nearby`() {
+        val c = DrivingContentBuilder.fallback(loggedIn = true, localChecked = true, total = 4)
+        assertEquals("no_nearby", c.type)
+        assertEquals("✅ Rien près de vous", c.title)
+        assertEquals("Aucun incident dans votre zone. 4 signalements ailleurs à Mayotte.", c.body)
+    }
+
+    @Test
+    fun `no_nearby au singulier`() {
+        val c = DrivingContentBuilder.fallback(loggedIn = true, localChecked = true, total = 1)
+        assertEquals("Aucun incident dans votre zone. 1 signalement ailleurs à Mayotte.", c.body)
+    }
+
+    // ── Repli : connecte, aucune verification locale possible ─────────────
+    @Test
+    fun `connecte sans verification locale renvoie total_no_local`() {
+        val c = DrivingContentBuilder.fallback(loggedIn = true, localChecked = false, total = 2)
+        assertEquals("total_no_local", c.type)
+    }
+
+    @Test
+    fun `total_no_local reutilise le texte neutre sans pretendre sur la proximite`() {
+        val c = DrivingContentBuilder.fallback(loggedIn = true, localChecked = false, total = 2)
+        assertEquals("🚦 2 signalements en cours à Mayotte", c.title)
+        assertEquals("Ouvrez Tsikay pour voir ce qui se passe sur votre route.", c.body)
+    }
+
+    // ── Contenu local (nearby / commune) ──────────────────────────────────
+    @Test
+    fun `incident local unique`() {
+        val c = DrivingContentBuilder.localIncident(
+            count = 1, where = "près de vous", type = "nearby",
+            libele = "Embouteillage", place = "Tsoundzou 1",
+        )
+        assertEquals("nearby", c.type)
+        assertEquals("⚠️ 1 incident près de vous", c.title)
+        assertEquals("Embouteillage à Tsoundzou 1. Ouvrez Tsikay avant de partir.", c.body)
+    }
+
+    @Test
+    fun `deux incidents locaux mentionnent un autre au singulier`() {
+        val c = DrivingContentBuilder.localIncident(
+            count = 2, where = "dans votre commune", type = "commune",
+            libele = "Accident", place = "Mamoudzou",
+        )
+        assertEquals("⚠️ 2 incidents dans votre commune", c.title)
+        assertEquals("Accident à Mamoudzou et 1 autre. Ouvrez Tsikay avant de partir.", c.body)
+    }
+
+    @Test
+    fun `trois incidents locaux mettent autres au pluriel`() {
+        val c = DrivingContentBuilder.localIncident(
+            count = 3, where = "près de vous", type = "nearby",
+            libele = "Nid de poule", place = "Koungou",
+        )
+        assertEquals("Nid de poule à Koungou et 2 autres. Ouvrez Tsikay avant de partir.", c.body)
+    }
+}
