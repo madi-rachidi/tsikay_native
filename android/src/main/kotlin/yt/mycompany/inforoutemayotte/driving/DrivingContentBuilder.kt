@@ -6,12 +6,24 @@ package yt.mycompany.inforoutemayotte.driving
  * @param type nearby | commune | logged_out | no_nearby | total_no_local | generic
  *             (repris tel quel dans l'event analytics driving_notif_sent)
  */
-data class NotifContent(
+internal data class NotifContent(
     val title: String,
     val body: String,
     val type: String,
     val count: Int,
 )
+
+/**
+ * Portée d'une détection locale d'incidents.
+ *
+ * Porte à la fois la formulation affichée et la clé analytics, pour qu'elles ne
+ * puissent pas diverger : les passer séparément permettait d'émettre un contenu
+ * incohérent (type "nearby" avec le texte de la commune).
+ */
+internal enum class LocalScope(val where: String, val type: String) {
+    NEARBY("près de vous", "nearby"),
+    COMMUNE("dans votre commune", "commune"),
+}
 
 /**
  * Décide et formate le contenu de la notification.
@@ -46,7 +58,7 @@ internal object DrivingContentBuilder {
     }
 
     private fun totalOnly(count: Int, type: String) = NotifContent(
-        title = "🚦 $count signalement${plural(count)} en cours à Mayotte",
+        title = "🚦 $count signalement${pluralSuffix(count)} en cours à Mayotte",
         body = CTA,
         type = type,
         count = count,
@@ -54,7 +66,7 @@ internal object DrivingContentBuilder {
 
     private fun noNearby(count: Int) = NotifContent(
         title = "✅ Rien près de vous",
-        body = "Aucun incident dans votre zone. $count signalement${plural(count)} ailleurs à Mayotte.",
+        body = "Aucun incident dans votre zone. $count signalement${pluralSuffix(count)} ailleurs à Mayotte.",
         type = "no_nearby",
         count = count,
     )
@@ -62,19 +74,18 @@ internal object DrivingContentBuilder {
     /** Contenu quand des incidents locaux ont été trouvés (nearby ou commune). */
     fun localIncident(
         count: Int,
-        where: String,
-        type: String,
+        scope: LocalScope,
         libele: String,
         place: String,
     ): NotifContent {
-        val detail = if (count > 1) " et ${count - 1} autre${plural(count - 1)}" else ""
+        val detail = if (count > 1) " et ${count - 1} autre${pluralSuffix(count - 1)}" else ""
         return NotifContent(
-            title = "⚠️ $count incident${plural(count)} $where",
-            body = "$libele à $place$detail. Ouvrez Tsikay avant de partir.",
-            type = type,
+            title = "⚠️ $count incident${pluralSuffix(count)} ${scope.where}",
+            body = "$libele à ${place.ifBlank { "Mayotte" }}$detail. Ouvrez Tsikay avant de partir.",
+            type = scope.type,
             count = count,
         )
     }
 
-    private fun plural(n: Int) = if (n > 1) "s" else ""
+    private fun pluralSuffix(n: Int) = if (n > 1) "s" else ""
 }

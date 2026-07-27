@@ -11,6 +11,8 @@ internal class DrivingContentBuilderTest {
         val c = DrivingContentBuilder.fallback(loggedIn = true, localChecked = true, total = 0)
         assertEquals("generic", c.type)
         assertEquals(0, c.count)
+        assertEquals("Tsikay — Info route", c.title)
+        assertEquals("✅ Aucun incident signalé sur les routes autour de vous. Bonne route !", c.body)
     }
 
     @Test
@@ -33,6 +35,12 @@ internal class DrivingContentBuilderTest {
     fun `deconnecte avec un seul incident utilise le singulier`() {
         val c = DrivingContentBuilder.fallback(loggedIn = false, localChecked = false, total = 1)
         assertEquals("🚦 1 signalement en cours à Mayotte", c.title)
+    }
+
+    @Test
+    fun `deconnecte prime sur la verification locale`() {
+        val c = DrivingContentBuilder.fallback(loggedIn = false, localChecked = true, total = 5)
+        assertEquals("logged_out", c.type)
     }
 
     // ── Repli : connecte, verification locale faite ───────────────────────
@@ -68,7 +76,7 @@ internal class DrivingContentBuilderTest {
     @Test
     fun `incident local unique`() {
         val c = DrivingContentBuilder.localIncident(
-            count = 1, where = "près de vous", type = "nearby",
+            count = 1, scope = LocalScope.NEARBY,
             libele = "Embouteillage", place = "Tsoundzou 1",
         )
         assertEquals("nearby", c.type)
@@ -79,7 +87,7 @@ internal class DrivingContentBuilderTest {
     @Test
     fun `deux incidents locaux mentionnent un autre au singulier`() {
         val c = DrivingContentBuilder.localIncident(
-            count = 2, where = "dans votre commune", type = "commune",
+            count = 2, scope = LocalScope.COMMUNE,
             libele = "Accident", place = "Mamoudzou",
         )
         assertEquals("⚠️ 2 incidents dans votre commune", c.title)
@@ -89,9 +97,18 @@ internal class DrivingContentBuilderTest {
     @Test
     fun `trois incidents locaux mettent autres au pluriel`() {
         val c = DrivingContentBuilder.localIncident(
-            count = 3, where = "près de vous", type = "nearby",
+            count = 3, scope = LocalScope.NEARBY,
             libele = "Nid de poule", place = "Koungou",
         )
         assertEquals("Nid de poule à Koungou et 2 autres. Ouvrez Tsikay avant de partir.", c.body)
+    }
+
+    @Test
+    fun `incident local sans village connu utilise Mayotte`() {
+        val c = DrivingContentBuilder.localIncident(
+            count = 1, scope = LocalScope.NEARBY,
+            libele = "Embouteillage", place = "",
+        )
+        assertEquals("Embouteillage à Mayotte. Ouvrez Tsikay avant de partir.", c.body)
     }
 }
