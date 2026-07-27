@@ -81,7 +81,7 @@ internal object DrivingContentBuilder {
         val detail = if (count > 1) " et ${count - 1} autre${pluralSuffix(count - 1)}" else ""
         return NotifContent(
             title = "⚠️ $count incident${pluralSuffix(count)} ${scope.where}",
-            body = "$libele à ${place.ifBlank { "Mayotte" }}$detail. Ouvrez Tsikay avant de partir.",
+            body = "$libele à ${place.trim().ifBlank { "Mayotte" }}$detail. Ouvrez Tsikay avant de partir.",
             type = scope.type,
             count = count,
         )

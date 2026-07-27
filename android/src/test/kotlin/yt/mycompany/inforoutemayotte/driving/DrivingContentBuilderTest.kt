@@ -111,4 +111,24 @@ internal class DrivingContentBuilderTest {
         )
         assertEquals("Embouteillage à Mayotte. Ouvrez Tsikay avant de partir.", c.body)
     }
+
+    @Test
+    fun `village fait uniquement d espaces retombe sur Mayotte`() {
+        val c = DrivingContentBuilder.localIncident(
+            count = 1, scope = LocalScope.NEARBY,
+            libele = "Embouteillage", place = "   ",
+        )
+        assertEquals("Embouteillage à Mayotte. Ouvrez Tsikay avant de partir.", c.body)
+    }
+
+    @Test
+    fun `village avec espaces parasites est nettoye`() {
+        // Sans trim, Firestore peut produire « à  Mamoudzou . » : double espace
+        // et point flottant, visibles par l'utilisateur dans la notification.
+        val c = DrivingContentBuilder.localIncident(
+            count = 1, scope = LocalScope.NEARBY,
+            libele = "Embouteillage", place = " Mamoudzou ",
+        )
+        assertEquals("Embouteillage à Mamoudzou. Ouvrez Tsikay avant de partir.", c.body)
+    }
 }
