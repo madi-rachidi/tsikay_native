@@ -53,21 +53,26 @@ internal object DrivingContentBuilder {
     fun fallback(loggedIn: Boolean, localChecked: Boolean, total: Int): NotifContent = when {
         total <= 0 -> generic()
         !loggedIn -> totalOnly(total, "logged_out")
-        localChecked -> noNearby(total)
+        localChecked -> totalOnly(total, "no_nearby")
         else -> totalOnly(total, "total_no_local")
     }
 
+    /**
+     * Le compte total, quel que soit le motif du repli.
+     *
+     * Le cas "rien près de vous" avait sa propre formulation, ouverte par un
+     * ✅ et un « Rien » : le lecteur en concluait qu'il n'y avait rien à voir
+     * et s'arrêtait là, sans jamais atteindre le nombre de signalements place
+     * en fin de phrase. On rassurait au lieu d'ouvrir l'app.
+     *
+     * Les trois motifs partagent donc le même texte, qui met le chiffre en
+     * premier. Ils gardent en revanche des `type` distincts : la formulation
+     * est la même, la mesure reste séparée.
+     */
     private fun totalOnly(count: Int, type: String) = NotifContent(
         title = "🚦 $count signalement${pluralSuffix(count)} en cours à Mayotte",
         body = CTA,
         type = type,
-        count = count,
-    )
-
-    private fun noNearby(count: Int) = NotifContent(
-        title = "✅ Rien près de vous",
-        body = "Aucun incident dans votre zone. $count signalement${pluralSuffix(count)} ailleurs à Mayotte.",
-        type = "no_nearby",
         count = count,
     )
 

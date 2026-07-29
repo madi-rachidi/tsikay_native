@@ -48,14 +48,31 @@ internal class DrivingContentBuilderTest {
     fun `connecte avec verification locale renvoie no_nearby`() {
         val c = DrivingContentBuilder.fallback(loggedIn = true, localChecked = true, total = 4)
         assertEquals("no_nearby", c.type)
-        assertEquals("✅ Rien près de vous", c.title)
-        assertEquals("Aucun incident dans votre zone. 4 signalements ailleurs à Mayotte.", c.body)
+        // Le chiffre en premier, et pas de "✅ Rien" en ouverture : un titre
+        // rassurant faisait decrocher le lecteur avant le nombre.
+        assertEquals("🚦 4 signalements en cours à Mayotte", c.title)
+        assertEquals("Ouvrez Tsikay pour voir ce qui se passe sur votre route.", c.body)
     }
 
     @Test
     fun `no_nearby au singulier`() {
         val c = DrivingContentBuilder.fallback(loggedIn = true, localChecked = true, total = 1)
-        assertEquals("Aucun incident dans votre zone. 1 signalement ailleurs à Mayotte.", c.body)
+        assertEquals("🚦 1 signalement en cours à Mayotte", c.title)
+    }
+
+    @Test
+    fun `les trois motifs de repli partagent le texte mais pas le type`() {
+        val deconnecte = DrivingContentBuilder.fallback(loggedIn = false, localChecked = false, total = 3)
+        val rienAutour = DrivingContentBuilder.fallback(loggedIn = true, localChecked = true, total = 3)
+        val zoneInconnue = DrivingContentBuilder.fallback(loggedIn = true, localChecked = false, total = 3)
+
+        // Meme formulation : le lecteur voit toujours le nombre en premier.
+        assertEquals(rienAutour.title, deconnecte.title)
+        assertEquals(zoneInconnue.title, deconnecte.title)
+        assertEquals(rienAutour.body, deconnecte.body)
+
+        // Types distincts : la mesure doit rester separee dans driving_notif_sent.
+        assertEquals(3, setOf(deconnecte.type, rienAutour.type, zoneInconnue.type).size)
     }
 
     // ── Repli : connecte, aucune verification locale possible ─────────────
