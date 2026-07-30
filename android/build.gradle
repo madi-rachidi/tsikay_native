@@ -28,8 +28,11 @@ apply plugin: "kotlin-android"
 android {
     namespace = "yt.mycompany.tsikay_native"
 
-    // Aligné sur l'app hôte
-    compileSdk = 35
+    // Aligné sur l'app hôte, qui cible l'API 36 depuis l'echeance Play du
+    // 31/08/2026. Le bloc subprojects de l'app force de toute facon cette
+    // valeur au build : on la garde alignee pour que le plugin compile aussi
+    // seul (tests JVM, ./gradlew depuis example/).
+    compileSdk = 36
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
