@@ -34,13 +34,16 @@ android {
     // seul (tests JVM, ./gradlew depuis example/).
     compileSdk = 36
 
+    // Aligne sur l'app hote, qui est passee en Java 11. Le bloc subprojects de
+    // l'app force de toute facon la cible Kotlin : diverger ici ferait echouer
+    // le build sur "Inconsistent JVM-target compatibility".
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
 
     kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_1_8
+        jvmTarget = JavaVersion.VERSION_11
     }
 
     sourceSets {
